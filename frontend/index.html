@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Supermercado - WebSocket</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 2rem auto; }
+    .product { padding: .5rem; border-bottom: 1px solid #eee; display:flex; justify-content:space-between; align-items:center }
+    button { padding: .4rem .8rem }
+    #history div { padding: 4px 0; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+
+  <h1>Supermercado</h1>
+
+  <div id="status">Conectando al WebSocket...</div>
+
+  <h2>Productos</h2>
+  <div id="products"></div>
+
+  <h2>Historial de compras</h2>
+  <div id="history">Cargando historial...</div>
+
+  <script>
+    const productsDiv = document.getElementById('products');
+    const historyDiv = document.getElementById('history');
+    const statusDiv = document.getElementById('status');
+
+    // ⛔ IMPORTANTE: backend LOCAL, no docker
+    const API_BASE = "http://localhost:3000";
+    
+    // ⛔ WebSocket apuntando al backend REAL
+    const WS_URL = "ws://localhost:3000";
+    const ws = new WebSocket(WS_URL);
+
+    ws.addEventListener('open', () => {
+      statusDiv.textContent = "WebSocket conectado";
+    });
+
+    ws.addEventListener('close', () => {
+      statusDiv.textContent = "WebSocket desconectado";
+    });
+
+    ws.addEventListener('message', ev => {
+  const msg = JSON.parse(ev.data);
+
+  if (msg.type === "init") {
+    renderProducts(msg.products);
+    renderHistory(msg.history);
+  }
+
+  if (msg.type === "stock_update") {
+    updateProduct(msg.product);
+  }
+
+  if (msg.type === "history_update") {
+    renderHistory(msg.history);
+  }
+});
+
+
+    function renderProducts(list) {
+  productsDiv.innerHTML = "";
+  list.forEach(p => {
+    const el = document.createElement("div");
+    el.className = "product";
+    el.id = "p-" + p.id;
+
+    el.innerHTML = `
+      <div>
+        <strong>${p.name}</strong>
+        <div>$${p.price} – Stock: <span class="stock">${p.stock}</span></div>
+      </div>
+    `;
+
+    const btn = document.createElement("button");
+    btn.textContent = "Comprar";
+    btn.disabled = p.stock <= 0;
+    btn.onclick = () => buy(p.id);
+
+    el.appendChild(btn);
+    productsDiv.appendChild(el);
+  });
+}
+
+
+    function updateProduct(p) {
+      const el = document.getElementById("p-" + p.id);
+      if (!el) return;
+      el.querySelector(".stock").textContent = p.stock;
+      el.querySelector("button").disabled = p.stock <= 0;
+    }
+
+    async function buy(id) {
+      try {
+        const res = await fetch(`${API_BASE}/api/buy/${id}`, { method: "POST" });
+        const json = await res.json();
+        if (!res.ok) {
+          alert(json.error || "Error al comprar");
+        }
+      } catch (err) {
+        alert("Error de red al comprar.");
+      }
+    }
+
+    // --- Historial ---
+    function renderHistory(list) {
+  historyDiv.innerHTML = "";
+  if (!list || list.length === 0) {
+    historyDiv.textContent = "Sin compras todavía";
+    return;
+  }
+  list.forEach(addHistory);
+}
+
+function addHistory(h) {
+  const div = document.createElement("div");
+  div.textContent = `${h.time} – Compraste: ${h.product}`;
+  historyDiv.appendChild(div);
+}
+
+
+  </script>
+</body>
+</html>
